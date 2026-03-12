@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+node_modules/
+dist/
+*.tsbuildinfo
+au-client/public/assets/generated/
+au-client/public/config/asset_manifest.json
+tmp_futures_preview/
