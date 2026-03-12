@@ -2,6 +2,7 @@ services:
   - type: web
     name: au-engine
     runtime: python
+    plan: free
     rootDir: au-engine
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn engine_api:app --host 0.0.0.0 --port $PORT
