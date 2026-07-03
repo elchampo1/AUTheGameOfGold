@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Der Finsterwald — Dark Forest Zombies</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Trebuchet MS', 'Segoe UI', sans-serif; }
+  canvas { display:block; }
+  #glcanvas { position:fixed; inset:0; }
+
+  /* ---------- generic overlay layers ---------- */
+  .layer { position:fixed; inset:0; pointer-events:none; }
+
+  /* ---------- HUD ---------- */
+  #hud { display:none; position:fixed; inset:0; z-index:5; pointer-events:none; }
+  .hudtext { color:#e8e6df; text-shadow:0 0 3px #000, 1px 1px 2px #000, -1px 1px 2px #000; }
+
+  /* crosshair */
+  #crosshair { position:fixed; left:50%; top:50%; width:0; height:0; }
+  .xh { position:absolute; background:#dfe3e6; box-shadow:0 0 2px #000; opacity:.85; }
+  #xh-t { width:2px; height:9px; left:-1px; }
+  #xh-b { width:2px; height:9px; left:-1px; }
+  #xh-l { height:2px; width:9px; top:-1px; }
+  #xh-r { height:2px; width:9px; top:-1px; }
+
+  /* hitmarker */
+  #hitmarker { position:fixed; left:50%; top:50%; width:0; height:0; opacity:0; }
+  .hm { position:absolute; width:10px; height:2px; background:#fff; box-shadow:0 0 2px #000; }
+  #hm1 { transform:rotate(45deg);  left:-14px; top:-9px; }
+  #hm2 { transform:rotate(-45deg); left:4px;  top:-9px; }
+  #hm3 { transform:rotate(-45deg); left:-14px; top:7px; }
+  #hm4 { transform:rotate(45deg);  left:4px;  top:7px; }
+  #hitmarker.kill .hm { background:#e0392b; }
+
+  /* points bottom-left */
+  #pointsWrap { position:fixed; left:28px; bottom:26px; text-align:left; }
+  #points { font-size:30px; font-weight:bold; letter-spacing:1px; }
+  #pointPops { position:fixed; left:120px; bottom:60px; width:220px; height:220px; }
+  .pop { position:absolute; left:0; bottom:0; font-size:17px; font-weight:bold; color:#ffd75e;
+         text-shadow:1px 1px 2px #000; animation:popfly 0.9s ease-out forwards; }
+  .pop.neg { color:#ff5a4e; }
+  @keyframes popfly { 0%{opacity:1; transform:translateY(0);} 100%{opacity:0; transform:translateY(-46px);} }
+
+  /* perks */
+  #perks { position:fixed; left:28px; bottom:72px; display:flex; gap:7px; }
+  .perkIcon { width:34px; height:34px; border-radius:6px; border:2px solid rgba(255,255,255,.55);
+              display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:17px;
+              color:#fff; text-shadow:1px 1px 2px #000; box-shadow:0 0 8px rgba(0,0,0,.8) inset, 0 0 6px rgba(0,0,0,.6); }
+
+  /* round tally bottom-left corner */
+  #roundWrap { position:fixed; left:30px; bottom:118px; height:64px; display:flex; align-items:flex-end; }
+  #roundNum { font-family:'Chiller','Brush Script MT',cursive; font-size:64px; line-height:0.9;
+              color:#a11212; text-shadow:0 0 12px #7d0b0b, 0 0 3px #400; filter:blur(0.4px); display:none; }
+  #tally { display:flex; gap:8px; align-items:flex-end; height:60px; }
+  .tick { width:5px; height:52px; background:linear-gradient(#b81a1a,#6e0808); border-radius:3px;
+          box-shadow:0 0 10px #8d0f0f; transform:rotate(6deg); }
+  .tick:nth-child(2n){ transform:rotate(-5deg); height:56px; }
+  .tick.slash { position:relative; left:-34px; transform:rotate(64deg); height:64px; width:5px; margin-right:-13px; }
+
+  /* weapon / ammo bottom-right */
+  #weaponWrap { position:fixed; right:30px; bottom:24px; text-align:right; }
+  #weaponName { font-size:15px; letter-spacing:2px; text-transform:uppercase; opacity:.9; }
+  #ammo { font-size:34px; font-weight:bold; font-family:Impact,'Arial Black',sans-serif; letter-spacing:2px; }
+  #ammo .reserve { font-size:22px; opacity:.8; }
+  #ammo.low { color:#ff6b5e; }
+  #grenades { font-size:15px; margin-top:2px; opacity:.95; }
+
+  /* interact prompt + messages */
+  #prompt { position:fixed; left:50%; bottom:33%; transform:translateX(-50%); font-size:17px;
+            color:#f3efdc; text-shadow:1px 1px 3px #000; text-align:center; white-space:pre; }
+  #prompt .cost { color:#ffd75e; }
+  #message { position:fixed; left:50%; top:58%; transform:translateX(-50%); font-size:18px; color:#ff5a4e;
+             text-shadow:1px 1px 3px #000; opacity:0; transition:opacity .25s; text-align:center; }
+  #roundBanner { position:fixed; left:50%; top:26%; transform:translateX(-50%); text-align:center;
+                 font-family:'Chiller','Brush Script MT',cursive; font-size:74px; color:#b41414;
+                 text-shadow:0 0 18px #7d0b0b; opacity:0; transition:opacity 1.2s; white-space:nowrap; }
+
+  /* damage overlays */
+  #damageVignette { background:radial-gradient(ellipse at center, rgba(0,0,0,0) 42%, rgba(140,0,0,.75) 100%); opacity:0; }
+  #hurtFlash { background:radial-gradient(ellipse at center, rgba(120,0,0,.15) 30%, rgba(150,0,0,.55) 100%); opacity:0; }
+
+  /* ---------- menus ---------- */
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+            background:radial-gradient(ellipse at 50% 120%, #101820 0%, #05070a 55%, #000 100%); z-index:10; }
+  .screen::before { content:''; position:absolute; inset:0; pointer-events:none;
+            background:repeating-linear-gradient(0deg, rgba(255,255,255,.014) 0 2px, transparent 2px 4px); }
+  #menu h1 { font-family:'Chiller','Brush Script MT',cursive; font-size:96px; color:#a81111; letter-spacing:4px;
+             text-shadow:0 0 24px #6e0505, 0 0 60px #3d0202; margin-bottom:2px; }
+  #menu h2 { color:#8a8f96; font-weight:normal; font-size:17px; letter-spacing:6px; text-transform:uppercase; margin-bottom:38px; }
+  .bigbtn { pointer-events:auto; cursor:pointer; font-size:22px; letter-spacing:4px; padding:13px 58px; color:#e8e6df;
+            background:rgba(120,10,10,.16); border:1px solid #7d1414; text-transform:uppercase;
+            text-shadow:0 0 6px #000; transition:all .2s; }
+  .bigbtn:hover { background:rgba(160,20,20,.35); box-shadow:0 0 22px rgba(160,20,20,.5); }
+  #controls { margin-top:42px; color:#7d838b; font-size:13.5px; line-height:1.85; text-align:center; letter-spacing:.5px; }
+  #controls b { color:#c8ccd2; font-weight:bold; }
+  #bestRound { margin-top:20px; color:#8f6a12; font-size:14px; letter-spacing:2px; }
+
+  #gameover { display:none; background:radial-gradient(ellipse at center, rgba(30,0,0,.92) 0%, #000 90%); }
+  #gameover h1 { font-family:'Chiller','Brush Script MT',cursive; font-size:88px; color:#a81111; text-shadow:0 0 24px #6e0505; }
+  #goStats { color:#b8bdc4; font-size:18px; margin:24px 0 40px; text-align:center; line-height:2; }
+  #goStats b { color:#ffd75e; }
+
+  #paused { display:none; background:rgba(0,0,0,.72); }
+  #paused h1 { color:#c9ced4; font-size:42px; letter-spacing:8px; margin-bottom:26px; }
+  #paused p { color:#8a8f96; margin-bottom:30px; }
+
+  #loading { position:fixed; inset:0; background:#000; color:#5c636b; display:flex; align-items:center;
+             justify-content:center; font-size:15px; letter-spacing:4px; z-index:50; }
+</style>
+</head>
+<body>
+<div id="loading">ENTERING THE FOREST…</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="crosshair">
+    <div class="xh" id="xh-t"></div><div class="xh" id="xh-b"></div>
+    <div class="xh" id="xh-l"></div><div class="xh" id="xh-r"></div>
+  </div>
+  <div id="hitmarker"><div class="hm" id="hm1"></div><div class="hm" id="hm2"></div><div class="hm" id="hm3"></div><div class="hm" id="hm4"></div></div>
+
+  <div id="damageVignette" class="layer"></div>
+  <div id="hurtFlash" class="layer"></div>
+
+  <div id="roundWrap"><div id="tally"></div><div id="roundNum"></div></div>
+  <div id="perks"></div>
+  <div id="pointsWrap" class="hudtext"><div id="points">500</div></div>
+  <div id="pointPops"></div>
+
+  <div id="weaponWrap" class="hudtext">
+    <div id="weaponName">M1911</div>
+    <div id="ammo">8 <span class="reserve">/ 32</span></div>
+    <div id="grenades">✸ ×2</div>
+  </div>
+
+  <div id="prompt"></div>
+  <div id="message"></div>
+  <div id="roundBanner"></div>
+</div>
+
+<!-- MENU -->
+<div id="menu" class="screen">
+  <h1>Der Finsterwald</h1>
+  <h2>Night of the Dark Forest</h2>
+  <button id="menuStart" class="bigbtn">Begin the Night</button>
+  <div id="controls">
+    <b>WASD</b> move &nbsp;·&nbsp; <b>MOUSE</b> look &nbsp;·&nbsp; <b>LMB</b> fire &nbsp;·&nbsp; <b>RMB</b> aim &nbsp;·&nbsp; <b>SHIFT</b> sprint<br>
+    <b>R</b> reload &nbsp;·&nbsp; <b>F</b> use / buy / repair &nbsp;·&nbsp; <b>V</b> knife &nbsp;·&nbsp; <b>G</b> grenade &nbsp;·&nbsp; <b>1 / 2</b> or <b>wheel</b> switch weapon<br>
+    Board the windows. Buy the doors. Turn on the power. Survive.
+  </div>
+  <div id="bestRound"></div>
+</div>
+
+<!-- GAME OVER -->
+<div id="gameover" class="screen">
+  <h1>You Have Fallen</h1>
+  <div id="goStats"></div>
+  <button id="goRestart" class="bigbtn">Try Again</button>
+</div>
+
+<!-- PAUSED -->
+<div id="paused" class="screen">
+  <h1>PAUSED</h1>
+  <p>Click to return to the nightmare</p>
+  <button id="resumeBtn" class="bigbtn">Resume</button>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="js/sfx.js"></script>
+<script src="js/config.js"></script>
+<script src="js/world.js"></script>
+<script src="js/weapons.js"></script>
+<script src="js/zombies.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
